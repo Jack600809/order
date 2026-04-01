@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>鐵工廠專業訂單系統</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #e74c3c; --bg: #f0f2f5; --success: #27ae60; --hori-bg: #fffbe6; --vert-bg: #e6f7ff; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); margin: 0; padding: 0; overflow-x: hidden; }
+        .container { max-width: 600px; margin: 0 auto 400px auto; background: white; min-height: 100vh; padding-bottom: 20px; }
+        
+        .header { background: var(--primary); color: white; padding: 10px; text-align: center; position: sticky; top: 0; z-index: 100; }
+        .header h2 { margin: 0; font-size: 1.4em; }
+
+        .toolbar { background: #ecf0f1; padding: 8px; display: flex; justify-content: space-around; position: sticky; top: 46px; z-index: 95; border-bottom: 2px solid #ddd; }
+        .tool-btn { padding: 8px 12px; border-radius: 20px; border: 2px solid #bdc3c7; background: white; font-size: 15px; font-weight: bold; cursor: pointer; }
+        .tool-btn.active { background: var(--success); color: white; border-color: var(--success); }
+
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th { background: #eee; padding: 8px 5px; font-size: 1em; position: sticky; top: 95px; z-index: 90; border-bottom: 2px solid #ccc; }
+        
+        td { padding: 6px 4px; border-bottom: 1px solid #ddd; vertical-align: middle; }
+        tr.hidden { display: none; }
+
+        /* 橫式與直式的顏色區分 */
+        tr.horizontal { background-color: var(--hori-bg); }
+        tr.vertical { background-color: var(--vert-bg); }
+        
+        /* 橫/直文字標記 */
+        .type-tag { font-size: 0.7em; padding: 2px 4px; border-radius: 3px; margin-left: 5px; vertical-align: middle; color: white; font-weight: bold; }
+        .tag-h { background-color: #f39c12; }
+        .tag-v { background-color: #3498db; }
+
+        .prod-info { font-size: 1.4em; font-weight: 900; color: #000; line-height: 1.1; } 
+        .spec-info { font-size: 0.95em; color: #444; font-weight: bold; } 
+        .price-info { color: #d35400; font-weight: 900; font-size: 1.3em; } 
+        
+        .qty-box { 
+            width: 95%; height: 50px; border: 3px solid #3498db; border-radius: 6px; 
+            display: flex; align-items: center; justify-content: center; font-size: 26px; 
+            font-weight: bold; background: #fff; margin: auto; cursor: pointer;
+        } 
+        .qty-box.active { background: #fff9c4 !important; border-color: #e74c3c; box-shadow: 0 0 10px rgba(231,76,60,0.4); }
+        
+        .subtotal { text-align: right; padding-right: 8px; font-weight: bold; color: var(--primary); font-size: 1.2em; }
+
+        .footer-panel { position: fixed; bottom: 0; left: 0; right: 0; background: #d2d6dc; box-shadow: 0 -3px 15px rgba(0,0,0,0.3); z-index: 1000; }
+        
+        .total-bar { background: var(--primary); color: white; padding: 10px 15px; }
+        .total-row { display: flex; justify-content: space-between; align-items: center; margin: 3px 0; }
+        .total-label { font-size: 1.1em; }
+        .total-amount { font-size: 1.7em; color: #f1c40f; font-weight: bold; } 
+        .discount-text { font-size: 1.3em; font-weight: bold; }
+
+        .keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px; background: #d2d6dc; }
+        .key { 
+            background: white; border: none; border-radius: 6px; height: 55px; 
+            font-size: 22px; font-weight: bold; display: flex; align-items: center; 
+            justify-content: center; box-shadow: 0 2px 0 rgba(0,0,0,0.2); cursor: pointer;
+        } 
+        .key:active { background: #bdc3c7; transform: translateY(2px); }
+        .key.orange { background: #f39c12; color: white; }
+        .key.gray { background: #7f8c8d; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>🛠 鐵工廠專業訂單系統</h2>
+</div>
+
+<div class="toolbar">
+    <button id="filterBtn" class="tool-btn" onclick="toggleFilter()">全部顯示</button>
+    <button id="priceModeBtn" class="tool-btn" onclick="togglePriceMode()">原價模式</button>
+</div>
+
+<div class="container">
+    <table id="orderTable">
+        <thead>
+            <tr>
+                <th width="40%">品名/規格</th>
+                <th width="18%">單價</th>
+                <th width="22%">數量</th>
+                <th width="20%">小計</th>
+            </tr>
+        </thead>
+        <tbody id="order-body"></tbody>
+    </table>
+</div>
+
+<div class="footer-panel">
+    <div class="total-bar">
+        <div class="total-row">
+            <span class="total-label">總計(原價):</span>
+            <span class="total-amount">NT$ <span id="grand-total">0</span></span>
+        </div>
+        <div class="total-row">
+            <span id="discount-label" style="color:#aaa; font-size:1em;">九折經銷:</span>
+            <span class="discount-text" id="discount-display" style="color:#aaa;">--</span>
+        </div>
+    </div>
+    <div class="keypad">
+        <button class="key" onclick="press(1)">1</button>
+        <button class="key" onclick="press(2)">2</button>
+        <button class="key" onclick="press(3)">3</button>
+        <button class="key gray" onclick="press('back')">←</button>
+        
+        <button class="key" onclick="press(4)">4</button>
+        <button class="key" onclick="press(5)">5</button>
+        <button class="key" onclick="press(6)">6</button>
+        <button class="key gray" onclick="press('clear')">清</button>
+        
+        <button class="key" onclick="press(7)">7</button>
+        <button class="key" onclick="press(8)">8</button>
+        <button class="key" onclick="press(9)">9</button>
+        <button class="key orange" onclick="press('next')">下</button>
+        
+        <button class="key" onclick="press(0)" style="grid-column: span 2;">0</button>
+        <button class="key gray" onclick="resetAll()" style="grid-column: span 2; font-size: 16px;">全部重設</button>
+    </div>
+</div>
+
+<script>
+    const products = [
+        { name: "4分橫", spec: "65cm", price: 390, type: "h" }, { name: "4分直", spec: "65cm", price: 470, type: "v" },
+        { name: "4分橫", spec: "75cm", price: 430, type: "h" }, { name: "4分直", spec: "75cm", price: 530, type: "v" },
+        { name: "鋼管4分橫", spec: "65cm", price: 480, type: "h" }, { name: "鋼管4分直", spec: "65cm", price: 580, type: "v" },
+        { name: "鋼管4分橫", spec: "75cm", price: 640, type: "h" }, { name: "鋼管4分直", spec: "75cm", price: 680, type: "v" },
+        { name: "錏管5分橫◎", spec: "特規", price: 1080, type: "h" }, { name: "錏管5分直◎", spec: "特規", price: 1180, type: "v" },
+        { name: "鋼管5分橫", spec: "一般", price: 1380, type: "h" }, { name: "鋼管5分直", spec: "一般", price: 1480, type: "v" },
+        { name: "6分橫", spec: "一般", price: 1780, type: "h" }, { name: "6分直", spec: "一般", price: 1900, type: "v" },
+        { name: "7分橫", spec: "一般", price: 2300, type: "h" }, { name: "7分直", spec: "一般", price: 2500, type: "v" },
+        { name: "8分橫", spec: "一般", price: 3400, type: "h" }, { name: "8分直", spec: "一般", price: 3580, type: "v" },
+        { name: "10分橫", spec: "一般", price: 4800, type: "h" }, { name: "10分直", spec: "一般", price: 4960, type: "v" },
+        { name: "11分橫", spec: "一般", price: 7500, type: "h" }, { name: "11分直", spec: "一般", price: 7650, type: "v" }
+    ];
+
+    let activeIndex = 0;
+    let showOnlySelected = false;
+    let isDiscountMode = false;
+
+    function init() {
+        const tbody = document.getElementById('order-body');
+        products.forEach((p, i) => {
+            const tr = document.createElement('tr');
+            tr.id = 'row-' + i;
+            // 根據類型添加 CSS class
+            tr.className = p.type === "h" ? "horizontal" : "vertical";
+            
+            const tagText = p.type === "h" ? "橫" : "直";
+            const tagClass = p.type === "h" ? "tag-h" : "tag-v";
+
+            tr.innerHTML = `
+                <td>
+                    <div class="prod-info">${p.name}<span class="type-tag ${tagClass}">${tagText}</span></div>
+                    <div class="spec-info">${p.spec}</div>
+                </td>
+                <td class="price-info">${p.price}</td>
+                <td><div class="qty-box" id="qty-${i}" onclick="setActive(${i})"></div></td>
+                <td class="subtotal" id="sub-${i}">0</td>
+            `;
+            tbody.appendChild(tr);
+        });
+        setActive(0);
+    }
+
+    function setActive(index) {
+        document.querySelectorAll('.qty-box').forEach(b => b.classList.remove('active'));
+        activeIndex = index;
+        document.getElementById('qty-' + index).classList.add('active');
+    }
+
+    function toggleFilter() {
+        showOnlySelected = !showOnlySelected;
+        const btn = document.getElementById('filterBtn');
+        btn.innerText = showOnlySelected ? "僅選項目" : "全部顯示";
+        btn.classList.toggle('active', showOnlySelected);
+        refreshDisplay();
+    }
+
+    function togglePriceMode() {
+        isDiscountMode = !isDiscountMode;
+        const btn = document.getElementById('priceModeBtn');
+        const dLabel = document.getElementById('discount-label');
+        const dDisp = document.getElementById('discount-display');
+        btn.innerText = isDiscountMode ? "九折模式" : "原價模式";
+        btn.classList.toggle('active', isDiscountMode);
+        dLabel.style.color = isDiscountMode ? "#2ecc71" : "#aaa";
+        dDisp.style.color = isDiscountMode ? "#f1c40f" : "#aaa";
+        calculate();
+    }
+
+    function refreshDisplay() {
+        products.forEach((_, i) => {
+            const row = document.getElementById('row-' + i);
+            const qty = parseInt(document.getElementById('qty-' + i).innerText) || 0;
+            row.classList.toggle('hidden', showOnlySelected && qty === 0);
+        });
+    }
+
+    function press(key) {
+        const box = document.getElementById('qty-' + activeIndex);
+        if (typeof key === 'number') box.innerText += key;
+        else if (key === 'back') box.innerText = box.innerText.slice(0, -1);
+        else if (key === 'clear') box.innerText = "";
+        else if (key === 'next' && activeIndex < products.length - 1) {
+            setActive(activeIndex + 1);
+            document.getElementById('row-' + activeIndex).scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        calculate();
+    }
+
+    function calculate() {
+        let rawTotal = 0;
+        products.forEach((p, i) => {
+            const qty = parseInt(document.getElementById('qty-' + i).innerText) || 0;
+            const sub = qty * p.price;
+            document.getElementById('sub-' + i).innerText = sub.toLocaleString();
+            rawTotal += sub;
+        });
+        document.getElementById('grand-total').innerText = rawTotal.toLocaleString();
+        const discountTotal = Math.round(rawTotal * 0.9);
+        document.getElementById('discount-display').innerText = isDiscountMode ? "NT$ " + discountTotal.toLocaleString() : "--";
+        refreshDisplay();
+    }
+
+    function resetAll() {
+        if(confirm("確定要全部重設嗎？")) {
+            products.forEach((_, i) => document.getElementById('qty-' + i).innerText = "");
+            calculate();
+            setActive(0);
+        }
+    }
+    window.onload = init;
+</script>
+</body>
+</html>

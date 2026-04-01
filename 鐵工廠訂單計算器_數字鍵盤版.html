@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>鐵工廠訂單計算器</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #e74c3c; --bg: #f0f2f5; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); margin: 0; padding: 0; overflow-x: hidden; }
+        .container { max-width: 600px; margin: 0 auto 320px auto; background: white; min-height: 100vh; padding-bottom: 20px; }
+        .header { background: var(--primary); color: white; padding: 15px; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        h2 { margin: 0; font-size: 1.2em; }
+        
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        th { background: #eee; padding: 10px 5px; font-size: 0.9em; position: sticky; top: 50px; z-index: 90; }
+        td { padding: 12px 5px; border-bottom: 1px solid #eee; vertical-align: middle; }
+        
+        .prod-info { font-size: 1em; font-weight: bold; }
+        .spec-info { font-size: 0.8em; color: #7f8c8d; }
+        .price-info { color: #e67e22; font-weight: bold; }
+        
+        .qty-box { 
+            width: 90%; height: 45px; border: 2px solid #3498db; border-radius: 6px; 
+            display: flex; align-items: center; justify-content: center; font-size: 20px; 
+            background: #fff; margin: auto; cursor: pointer;
+        }
+        .qty-box.active { background: #ebf5fb; border-color: #2980b9; box-shadow: 0 0 8px rgba(52,152,219,0.5); }
+        .qty-box:empty::before { content: ""; } /* 預設空白 */
+        
+        .subtotal { text-align: right; padding-right: 10px; font-weight: bold; color: var(--primary); }
+
+        /* 底部面板 */
+        .footer-panel { position: fixed; bottom: 0; left: 0; right: 0; background: #d2d6dc; box-shadow: 0 -2px 10px rgba(0,0,0,0.2); z-index: 1000; }
+        
+        .total-bar { background: var(--primary); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .total-amount { font-size: 1.5em; color: #f1c40f; font-weight: bold; }
+
+        /* 數字鍵盤 */
+        .keypad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 10px; background: #d2d6dc; }
+        .key { 
+            background: white; border: none; border-radius: 5px; height: 50px; 
+            font-size: 20px; font-weight: bold; display: flex; align-items: center; 
+            justify-content: center; box-shadow: 0 1px 0 rgba(0,0,0,0.2); cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .key:active { background: #bdc3c7; }
+        .key.orange { background: #f39c12; color: white; }
+        .key.gray { background: #95a5a6; color: white; }
+        .key.double { grid-column: span 1; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2>🛠 鐵工廠訂單計算 (點擊數量輸入)</h2>
+</div>
+
+<div class="container">
+    <table>
+        <thead>
+            <tr>
+                <th width="40%">品名/規格</th>
+                <th width="20%">單價</th>
+                <th width="20%">數量</th>
+                <th width="20%">小計</th>
+            </tr>
+        </thead>
+        <tbody id="order-body"></tbody>
+    </table>
+</div>
+
+<div class="footer-panel">
+    <div class="total-bar">
+        <span>總計金額:</span>
+        <span class="total-amount">NT$ <span id="grand-total">0</span></span>
+    </div>
+    <div class="keypad">
+        <button class="key" onclick="press(1)">1</button>
+        <button class="key" onclick="press(2)">2</button>
+        <button class="key" onclick="press(3)">3</button>
+        <button class="key gray" onclick="press('back')">刪除</button>
+        
+        <button class="key" onclick="press(4)">4</button>
+        <button class="key" onclick="press(5)">5</button>
+        <button class="key" onclick="press(6)">6</button>
+        <button class="key gray" onclick="press('clear')">清空列</button>
+        
+        <button class="key" onclick="press(7)">7</button>
+        <button class="key" onclick="press(8)">8</button>
+        <button class="key" onclick="press(9)">9</button>
+        <button class="key orange" onclick="press('next')">下一位</button>
+        
+        <button class="key" onclick="press(0)" style="grid-column: span 2;">0</button>
+        <button class="key gray" onclick="resetAll()" style="grid-column: span 2;">全部歸零</button>
+    </div>
+</div>
+
+<script>
+    const products = [
+        { name: "4分橫", spec: "65cm", price: 390 }, { name: "4分直", spec: "65cm", price: 470 },
+        { name: "4分橫", spec: "75cm", price: 430 }, { name: "4分直", spec: "75cm", price: 530 },
+        { name: "鋼管4分橫", spec: "65cm", price: 480 }, { name: "鋼管4分直", spec: "65cm", price: 580 },
+        { name: "鋼管4分橫", spec: "75cm", price: 640 }, { name: "鋼管4分直", spec: "75cm", price: 680 },
+        { name: "錏管5分橫◎", spec: "特規", price: 1080 }, { name: "錏管5分直◎", spec: "特規", price: 1180 },
+        { name: "鋼管5分橫", spec: "一般", price: 1380 }, { name: "鋼管5分直", spec: "一般", price: 1480 },
+        { name: "6分橫", spec: "一般", price: 1780 }, { name: "6分直", spec: "一般", price: 1900 },
+        { name: "7分橫", spec: "一般", price: 2300 }, { name: "7分直", spec: "一般", price: 2500 },
+        { name: "8分橫", spec: "一般", price: 3400 }, { name: "8分直", spec: "一般", price: 3580 },
+        { name: "10分橫", spec: "一般", price: 4800 }, { name: "10分直", spec: "一般", price: 4960 },
+        { name: "11分橫", spec: "一般", price: 7500 }, { name: "11分直", spec: "一般", price: 7650 }
+    ];
+
+    let activeIndex = 0;
+
+    function init() {
+        const tbody = document.getElementById('order-body');
+        products.forEach((p, i) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><div class="prod-info">${p.name}</div><div class="spec-info">${p.spec}</div></td>
+                <td class="price-info">${p.price}</td>
+                <td><div class="qty-box" id="qty-${i}" onclick="setActive(${i})"></div></td>
+                <td class="subtotal" id="sub-${i}">0</td>
+            `;
+            tbody.appendChild(tr);
+        });
+        setActive(0);
+    }
+
+    function setActive(index) {
+        document.querySelectorAll('.qty-box').forEach(b => b.classList.remove('active'));
+        activeIndex = index;
+        const box = document.getElementById('qty-' + index);
+        box.classList.add('active');
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function press(key) {
+        const box = document.getElementById('qty-' + activeIndex);
+        let val = box.innerText;
+
+        if (typeof key === 'number') {
+            box.innerText = val + key;
+        } else if (key === 'back') {
+            box.innerText = val.slice(0, -1);
+        } else if (key === 'clear') {
+            box.innerText = "";
+        } else if (key === 'next') {
+            if (activeIndex < products.length - 1) setActive(activeIndex + 1);
+        }
+        calculate();
+    }
+
+    function calculate() {
+        let total = 0;
+        products.forEach((p, i) => {
+            const qty = parseInt(document.getElementById('qty-' + i).innerText) || 0;
+            const sub = qty * p.price;
+            document.getElementById('sub-' + i).innerText = sub.toLocaleString();
+            total += sub;
+        });
+        document.getElementById('grand-total').innerText = total.toLocaleString();
+    }
+
+    function resetAll() {
+        if(confirm("確定要清空所有資料嗎？")) {
+            products.forEach((_, i) => document.getElementById('qty-' + i).innerText = "");
+            calculate();
+            setActive(0);
+        }
+    }
+
+    window.onload = init;
+</script>
+
+</body>
+</html>
